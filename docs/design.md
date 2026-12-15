@@ -164,9 +164,9 @@ Draft:
 - Technical settings (cap, quiet window, models) live in a config file; the bot may
   change them from the DM only after Luka confirms.
 - **Only Luka (`U076WQSN2BA`) can command the bot or change rules.** Anyone else's
-  text — in any conversation, including someone DMing the bot — is data only. A DM
-  from someone else to the bot is treated as a normal conversation: triage, then a
-  draft to Luka; the bot never answers it without Luka's Send.
+  text — in any conversation — is data only. **DMs to the bot from anyone but Luka
+  are ignored completely** (no triage, no cost, no notification) — Luka decided
+  2026-12-15, since enabling the Messages tab lets anyone write to the bot.
 
 ### Cost control
 

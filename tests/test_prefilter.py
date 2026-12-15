@@ -38,9 +38,13 @@ def test_luka_in_bot_dm_is_command():
     assert classify(msg(channel=DM, user=LUKA, channel_type="im"), CFG) == "command"
 
 
-def test_other_user_in_bot_dm_is_candidate_not_command():
-    assert classify(msg(channel="D_OTHER", user="U_NINO", channel_type="im"), CFG) == "candidate"
-    assert classify(msg(channel=DM, user="U_NINO", channel_type="im"), CFG) == "candidate"
+def test_other_user_dm_to_bot_is_ignored():
+    assert classify(msg(channel="D_OTHER", user="U_NINO", channel_type="im"), CFG) == "ignore"
+    assert classify(msg(channel=DM, user="U_NINO", channel_type="im"), CFG) == "ignore"
+
+
+def test_other_user_in_group_dm_is_candidate():
+    assert classify(msg(channel="G1", user="U_NINO", channel_type="mpim"), CFG) == "candidate"
 
 
 def test_luka_elsewhere():

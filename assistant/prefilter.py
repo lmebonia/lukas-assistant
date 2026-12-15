@@ -11,4 +11,6 @@ def classify(msg: Msg, cfg: Config) -> Literal["ignore", "luka", "candidate", "c
         return "ignore"
     if msg.user == cfg.luka_id:
         return "command" if msg.channel == cfg.bot_dm else "luka"
+    if msg.channel_type == "im" or msg.channel == cfg.bot_dm:
+        return "ignore"
     return "candidate"
