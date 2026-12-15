@@ -1,0 +1,14 @@
+daily_draft_cap = 15
+quiet_seconds = 90
+triage_model = "haiku"
+draft_model = "opus"
+draft_timeout_seconds = 300
+repo_path = "~/IdeaProjects/public-transport-systems"
+luka_id = "U076WQSN2BA"
+bot_user_id = "U0CSK5XS1HT"
+bot_dm = "D0CS948D763"
+team_id = "T029FB8UR"
+workspace_host = "azry.slack.com"
+tz = "Asia/Tbilisi"
+db_path = "~/Library/Application Support/lukas-assistant/state.sqlite"
+rules_path = "rules.md"
