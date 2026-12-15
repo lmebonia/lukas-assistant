@@ -10,8 +10,7 @@ from assistant.models import Draft, Msg
 from assistant.prompts import fence
 
 CFG = load_config(Path(__file__).resolve().parent.parent / "config.toml")
-ALLOWED = ("Read,Grep,Glob,Bash(git show:*),Bash(git grep:*),Bash(git log:*),"
-           "Bash(acli jira workitem view:*),Bash(acli jira workitem search:*)")
+
 BURST = [Msg(channel="C1", ts="1.0", thread_ts=None, user="U_NINO", text="3-ზე რას გვირჩევთ?")]
 NAMES = {"U_NINO": "Nino"}
 
@@ -57,10 +56,9 @@ def test_draft_argv():
     fake = FakeRun([(0, ""), ok({"text": "x", "confidence": "checked", "sources": []})])
     ClaudeRunner(CFG, run=fake).draft(BURST, [], NAMES, "")
     git_argv, git_kw = fake.calls[0]
-    assert git_argv[:4] == ["git", "fetch", "origin", "main"] and Path(git_kw["cwd"]) == CFG.repo_path
+    assert git_argv[:6] == ["git", "-C", str(CFG.repo_path), "fetch", "origin", "main"]
     argv, kw = claude_call(fake)
     assert argv[argv.index("--model") + 1] == "opus"
-    assert argv[argv.index("--allowedTools") + 1] == ALLOWED
     assert argv[argv.index("--permission-mode") + 1] == "dontAsk"
     assert "--no-session-persistence" in argv and "--append-system-prompt" in argv
     assert Path(kw["cwd"]) == CFG.repo_path
@@ -101,3 +99,36 @@ def test_triage_prompt_counts_updates_on_lukas_tickets():
     from assistant.prompts import triage_system_prompt
     text = triage_system_prompt("")
     assert "new task, request or comment" in text and "Luka's tickets" in text
+
+
+def test_draft_runs_without_lukas_permissions():
+    fake = FakeRun([(0, ""), ok({"text": "x", "confidence": "checked", "sources": []})])
+    ClaudeRunner(CFG, run=fake).draft(BURST, [], NAMES, "")
+    argv, kw = claude_call(fake)
+    assert argv[argv.index("--setting-sources") + 1] == ""
+    assert "--strict-mcp-config" in argv
+    allowed = argv[argv.index("--allowedTools") + 1]
+    assert allowed.startswith("Bash(") and "ro.py" in allowed and "," not in allowed
+    assert "Read" not in allowed and "curl" not in allowed
+    assert kw["env"]["RO_REPO"] == str(CFG.repo_path)
+    assert "Issue type is `New Feature`" in argv[argv.index("--append-system-prompt") + 1]
+
+
+@pytest.mark.parametrize("fetch", [subprocess.TimeoutExpired("git", 120), FileNotFoundError("git")])
+def test_fetch_errors_become_draft_failed(fetch):
+    fake = FakeRun([fetch])
+    with pytest.raises(DraftFailed):
+        ClaudeRunner(CFG, run=fake).draft(BURST, [], NAMES, "")
+
+
+def test_claude_missing_becomes_draft_failed():
+    fake = FakeRun([(0, ""), FileNotFoundError("claude")])
+    with pytest.raises(DraftFailed):
+        ClaudeRunner(CFG, run=fake).draft(BURST, [], NAMES, "")
+
+
+@pytest.mark.parametrize("structured", [{"confidence": "checked", "sources": []}, {"text": "  ", "confidence": "checked", "sources": []}])
+def test_missing_or_empty_text_is_draft_failed(structured):
+    fake = FakeRun([(0, ""), ok(structured)])
+    with pytest.raises(DraftFailed):
+        ClaudeRunner(CFG, run=fake).draft(BURST, [], NAMES, "")
