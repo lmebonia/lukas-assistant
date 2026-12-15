@@ -101,3 +101,44 @@ def test_thread_where_bot_replied_skips_triage(tmp_path):
     p.handle_burst("C1", [reply])
     assert brain.triage_calls == 0 and brain.draft_calls == 1
     assert len(slack.posts) == 1
+
+
+class TriageFails(FakeBrain):
+    def triage(self, burst, context, names, rules):
+        raise DraftFailed("claude exited 1")
+
+
+class BrokenSlack(FakeSlack):
+    def history(self, channel, oldest, limit):
+        raise RuntimeError("ratelimited")
+
+
+def test_triage_failure_notifies_with_skip_only(tmp_path):
+    p, store, brain, slack = make(tmp_path, TriageFails())
+    p.handle_burst("C1", [m("1.0")])
+    assert len(slack.posts) == 1 and "ვერ შემოწმდა" in str(slack.posts[0]["blocks"])
+    assert draft_text_from(slack.posts[0]["blocks"]) == ""
+    assert store.last_ts("C1") == "1.0"
+
+
+def test_slack_error_keeps_cursor_for_retry(tmp_path):
+    p, store, brain, slack = make(tmp_path, slack=BrokenSlack())
+    p.handle_burst("C1", [m("1.0")])
+    assert store.last_ts("C1") is None and slack.posts == []
+
+
+def test_burst_already_answered_by_luka_is_dropped(tmp_path):
+    q = m("1.0", channel="G1", channel_type="mpim")
+    answer = m("2.0", user=CFG.luka_id, channel="G1", channel_type="mpim")
+    p, store, brain, slack = make(tmp_path, slack=FakeSlack(history={"G1": [q, answer]}))
+    p.handle_burst("G1", [q])
+    assert brain.draft_calls == 0 and slack.posts == []
+    assert store.last_ts("G1") == "1.0"
+
+
+def test_luka_answer_in_other_thread_does_not_drop(tmp_path):
+    q = m("1.0")
+    other = m("2.0", user=CFG.luka_id, thread_ts="0.5")
+    p, store, brain, slack = make(tmp_path, slack=FakeSlack(history={"C1": [q, other]}))
+    p.handle_burst("C1", [q])
+    assert brain.draft_calls == 1

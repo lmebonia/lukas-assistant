@@ -52,24 +52,45 @@ class Pipeline:
     def handle_burst(self, channel: str, burst: list[Msg]) -> None:
         if not burst:
             return
+        last = burst[-1]
         try:
-            context = self._context(burst[-1], burst)
+            context = self._context(last, burst)
             names = self._names(context + burst)
-            last = burst[-1]
-            bot_in_thread = bool(last.thread_ts) and any(x.user == self._cfg.bot_user_id for x in context)
-            if last.channel_type == "mpim" or bot_in_thread:
+        except Exception as e:
+            log.warning("slack read failed channel=%s: %s; will retry on next start", channel, type(e).__name__)
+            return
+        newest = max(burst, key=lambda x: float(x.ts)).ts
+        try:
+            if self._answered_by_luka(last, context):
+                log.info("already answered by luka channel=%s", channel)
+            elif last.channel_type == "mpim" or (bool(last.thread_ts)
+                                                 and any(x.user == self._cfg.bot_user_id for x in context)):
                 log.info("direct channel=%s msgs=%d: no triage", channel, len(burst))
-                self._draft_and_notify(burst[-1], burst, context, names)
-                return
+                self._draft_and_notify(last, burst, context, names)
+            else:
+                self._triage_then_notify(channel, burst, context, names)
+        except Exception as e:
+            log.warning("burst failed channel=%s: %s; will retry on next start", channel, type(e).__name__)
+            return
+        self._store.set_last_ts(channel, newest)
+
+    def _triage_then_notify(self, channel: str, burst: list[Msg], context: list[Msg], names: dict[str, str]) -> None:
+        try:
             result = self._brain.triage(burst, context, names, self._rules())
-            log.info("triage channel=%s msgs=%d relevant=%s", channel, len(burst), result.relevant)
-            if result.relevant:
-                trigger = next((x for x in burst if x.ts == result.trigger_ts), burst[-1])
-                self._draft_and_notify(trigger, burst, context, names)
         except DraftFailed as e:
             log.warning("triage failed channel=%s: %s", channel, e)
-        finally:
-            self._store.set_last_ts(channel, max(burst, key=lambda x: float(x.ts)).ts)
+            self._notify(burst[-1], names, None, f"ფილტრით ვერ შემოწმდა ({e}) — თავად შეხედე")
+            return
+        log.info("triage channel=%s msgs=%d relevant=%s", channel, len(burst), result.relevant)
+        if result.relevant:
+            trigger = next((x for x in burst if x.ts == result.trigger_ts), burst[-1])
+            self._draft_and_notify(trigger, burst, context, names)
+
+    def _answered_by_luka(self, last: Msg, context: list[Msg]) -> bool:
+        whole = last.channel_type in ("im", "mpim")
+        key = _thread_key(last)
+        return any(x.user == self._cfg.luka_id and float(x.ts) > float(last.ts)
+                   and (whole or _thread_key(x) == key) for x in context)
 
     def look(self, channel: str, ts: str, note: str) -> bool:
         trigger = self._slack.get_message(channel, ts)
@@ -94,6 +115,9 @@ class Pipeline:
             except DraftFailed as e:
                 error = f"მონახაზი ვერ მომზადდა: {e}"
                 log.warning("draft failed channel=%s ts=%s: %s", trigger.channel, trigger.ts, e)
+        self._notify(trigger, names, draft, error)
+
+    def _notify(self, trigger: Msg, names: dict[str, str], draft: Draft | None, error: str | None) -> None:
         blocks = notification_blocks(trigger, names.get(trigger.user, trigger.user),
                                      self._slack.conv_label(trigger.channel),
                                      self._slack.permalink(trigger.channel, trigger.ts),
