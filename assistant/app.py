@@ -98,17 +98,52 @@ class BoltSlackPort:
                 self._labels[channel] = "#" + info.get("name", channel)
         return self._labels[channel]
 
-    def get_message(self, channel, ts):
+    def get_message(self, channel, ts, thread_ts=None):
         try:
             ctype = self.channel_type(channel)
-            raw = self._c.conversations_history(channel=channel, latest=ts, oldest=ts, inclusive=True, limit=1)["messages"]
-            if not raw:
-                raw = [r for r in self._c.conversations_replies(channel=channel, ts=ts, limit=1)["messages"]
-                       if r["ts"] == ts]
+            if thread_ts and thread_ts != ts:
+                raw = self._c.conversations_replies(channel=channel, ts=thread_ts, oldest=ts, latest=ts,
+                                                    inclusive=True, limit=2)["messages"]
+            else:
+                raw = self._c.conversations_history(channel=channel, latest=ts, oldest=ts, inclusive=True,
+                                                    limit=1)["messages"]
+            raw = [r for r in raw if r["ts"] == ts]
         except Exception as e:
             log.info("get_message failed channel=%s: %s", channel, type(e).__name__)
             return None
         return to_msg(raw[0], channel, ctype) if raw else None
+
+
+def catch_up(client, port: BoltSlackPort, store: Store, cfg: Config, route) -> None:
+    """Replays what arrived while the daemon was off: top-level messages and replies in active threads."""
+    cursor = None
+    while True:
+        resp = client.users_conversations(types="public_channel,private_channel,mpim,im", limit=200,
+                                          **({"cursor": cursor} if cursor else {}))
+        for conv in resp["channels"]:
+            ch = conv["id"]
+            try:
+                oldest = store.last_ts(ch) or f"{time.time() - CATCHUP_SECONDS:.6f}"
+                ctype = port.channel_type(ch)
+                raw = client.conversations_history(channel=ch, oldest=oldest, limit=CATCHUP_LIMIT)["messages"]
+                found = []
+                for r in raw:
+                    if float(r["ts"]) > float(oldest):
+                        found.append(to_msg(r, ch, ctype))
+                    if r.get("latest_reply") and float(r["latest_reply"]) > float(oldest):
+                        replies = client.conversations_replies(channel=ch, ts=r["ts"], oldest=oldest,
+                                                               limit=CATCHUP_LIMIT)["messages"]
+                        found += [to_msg(x, ch, ctype) for x in replies
+                                  if x["ts"] != r["ts"] and float(x["ts"]) > float(oldest)]
+                for msg in sorted(found, key=lambda m: float(m.ts))[-CATCHUP_LIMIT:]:
+                    if classify(msg, cfg) != "command":
+                        route(msg)
+            except Exception as e:
+                log.warning("catch-up failed channel=%s: %s", ch, type(e).__name__)
+        cursor = resp.get("response_metadata", {}).get("next_cursor")
+        if not cursor:
+            break
+    log.info("catch-up done")
 
 
 class Handlers:
@@ -237,27 +272,11 @@ def main() -> None:
             time.sleep(1)
             debouncer.tick(time.time())
 
-    def catch_up() -> None:
-        cursor = None
-        while True:
-            resp = app.client.users_conversations(types="public_channel,private_channel,mpim,im",
-                                                  limit=200, **({"cursor": cursor} if cursor else {}))
-            for conv in resp["channels"]:
-                ch = conv["id"]
-                oldest = store.last_ts(ch) or f"{time.time() - CATCHUP_SECONDS:.6f}"
-                for msg in port.history(ch, oldest, CATCHUP_LIMIT):
-                    if float(msg.ts) > float(oldest) and classify(msg, cfg) != "command":
-                        route(msg)
-            cursor = resp.get("response_metadata", {}).get("next_cursor")
-            if not cursor:
-                break
-        log.info("catch-up done")
-
     threading.Thread(target=worker, daemon=True).start()
     threading.Thread(target=ticker, daemon=True).start()
     try:
-        catch_up()
-    except Exception:
-        log.exception("catch-up failed")
+        catch_up(app.client, port, store, cfg, route)
+    except Exception as e:
+        log.warning("catch-up failed: %s", type(e).__name__)
     log.info("starting socket mode")
     SocketModeHandler(app, keychain_get("pts-slack-bot-app")).start()

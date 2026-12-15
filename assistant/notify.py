@@ -1,9 +1,19 @@
 import json
+import re
 from typing import Literal
 
 from assistant.models import Draft, Msg
 
 CHUNK = 2900
+EDIT_LIMIT = 3000
+_SPECIAL = re.compile(r"<!([^>|]*)(\|[^>]*)?>")
+_LABELLED_LINK = re.compile(r"<(https?://[^>|]+)\|([^>]*)>")
+
+
+def safe_text(text: str) -> str:
+    """No @channel/@here pings, and every link shows its real address."""
+    text = _SPECIAL.sub(lambda m: m.group(1).split("^")[0], text)
+    return _LABELLED_LINK.sub(lambda m: f"{m.group(2)} ({m.group(1)})", text)
 OUTCOME_TEXT = {"sent": "✅ გაიგზავნა", "skipped": "⏭ გამოტოვებულია", "answered": "💬 ლუკამ თავად უპასუხა"}
 
 
@@ -33,11 +43,14 @@ def notification_blocks(src: Msg, author_name: str, conv_label: str, permalink: 
         {"type": "section", "text": {"type": "mrkdwn", "text": f"🔔 *{author_name}* — {conv_label}  <{permalink}|წერილი>"}},
         {"type": "section", "text": {"type": "mrkdwn", "text": "> " + quote.replace("\n", "\n> ")}},
     ]
+    text = safe_text(draft.text) if draft is not None else ""
     if draft is not None:
         blocks.append(_context("*მონახაზი:*"))
-        for i in range(0, max(len(draft.text), 1), CHUNK):
+        for i in range(0, max(len(text), 1), CHUNK):
             blocks.append({"type": "section", "block_id": f"draft_{i // CHUNK}",
-                           "text": {"type": "mrkdwn", "text": draft.text[i:i + CHUNK]}})
+                           "text": {"type": "mrkdwn", "text": text[i:i + CHUNK]}})
+        if len(text) > EDIT_LIMIT:
+            blocks.append(_context("მონახაზი ძალიან გრძელია შესაცვლელად — მხოლოდ გაგზავნა ან გამოტოვება"))
         if draft.confidence == "unsure":
             blocks.append(_context("⚠️ ვერ გადავამოწმე ბოლომდე — გაგზავნამდე შეხედე"))
         if draft.sources:
@@ -47,7 +60,8 @@ def notification_blocks(src: Msg, author_name: str, conv_label: str, permalink: 
     value = json.dumps(reply_to)
     elements = [_button("skip", "გამოტოვე", value)]
     if draft is not None:
-        elements = [_button("send", "გაგზავნე", value, "primary"), _button("edit", "შეცვალე", value)] + elements
+        editable = [_button("edit", "შეცვალე", value)] if len(text) <= EDIT_LIMIT else []
+        elements = [_button("send", "გაგზავნე", value, "primary")] + editable + elements
     blocks.append({"type": "actions", "block_id": "actions", "elements": elements})
     return blocks
 

@@ -63,3 +63,19 @@ def test_reply_target():
     assert reply_target(Msg("C1", "9.0", None, "U", "x", channel_type="group")) == {"channel": "C1", "thread_ts": "9.0"}
     assert reply_target(Msg("G1", "9.0", None, "U", "x", channel_type="mpim")) == {"channel": "G1", "thread_ts": None}
     assert reply_target(Msg("G1", "9.0", "8.0", "U", "x", channel_type="mpim")) == {"channel": "G1", "thread_ts": "8.0"}
+
+
+def test_long_draft_has_no_edit_button():
+    bl = blocks(Draft("x" * 3001, "checked", []))
+    assert action_ids(bl) == ["send", "skip"]
+    assert "ძალიან გრძელია" in json.dumps(bl, ensure_ascii=False)
+
+
+def test_draft_cannot_ping_channel_or_hide_links():
+    from assistant.notify import safe_text
+    text = "ok <!channel> <!here|here> see <https://evil.example/x|PTS-1234> and <https://jira.example/a>"
+    out = safe_text(text)
+    assert "<!" not in out
+    assert "https://evil.example/x" in out and "|PTS-1234>" not in out
+    bl = blocks(Draft(text, "checked", []))
+    assert "<!channel>" not in json.dumps(bl) and draft_text_from(bl) == out

@@ -14,8 +14,8 @@ class FakePipeline:
     def __init__(self, found=True):
         self.found, self.looks = found, []
 
-    def look(self, channel, ts, note):
-        self.looks.append((channel, ts, note))
+    def look(self, channel, ts, note, thread_ts=None):
+        self.looks.append((channel, ts, note) + ((thread_ts,) if thread_ts else ()))
         return self.found
 
 
@@ -109,3 +109,16 @@ def test_set_setting_confirmed_writes_config(tmp_path):
     assert load_config(config).daily_draft_cap == 15
     c.confirm({"kind": "setting", "key": "daily_draft_cap", "value": "20"})
     assert load_config(config).daily_draft_cap == 20
+
+
+def test_parse_link_keeps_thread_ts():
+    from assistant.commands import parse_thread_ts
+    link = f"<https://{HOST}/archives/C1/p1797330710657759?thread_ts=1797329468.218059&cid=C1>"
+    assert parse_thread_ts(link) == "1797329468.218059"
+    assert parse_thread_ts(f"https://{HOST}/archives/C1/p1797330710657759") is None
+
+
+def test_link_to_thread_reply_passes_thread_ts(tmp_path):
+    c, slack, pipe, *_ = make(tmp_path)
+    c.handle(luka(f"https://{HOST}/archives/C1/p1797330710657759?thread_ts=1797329468.218059&cid=C1 ნახე"))
+    assert pipe.looks == [("C1", "1797330710.657759", "ნახე", "1797329468.218059")]

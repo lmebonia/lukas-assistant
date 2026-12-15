@@ -32,7 +32,7 @@ class FakeSlack:
     def conv_label(self, channel):
         return f"#{channel}"
 
-    def get_message(self, channel, ts):
+    def get_message(self, channel, ts, thread_ts=None):
         return self._messages.get((channel, ts))
 
 

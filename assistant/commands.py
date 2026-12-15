@@ -17,6 +17,11 @@ def parse_link(text: str, host: str) -> tuple[str, str] | None:
     return (match.group(1), f"{match.group(2)}.{match.group(3)}") if match else None
 
 
+def parse_thread_ts(text: str) -> str | None:
+    match = re.search(r"[?&]thread_ts=(\d{10}\.\d{6})", text)
+    return match.group(1) if match else None
+
+
 def _strip_link(text: str) -> str:
     return re.sub(r"<?https://\S+?>?(?=\s|$)", "", text).strip()
 
@@ -52,7 +57,9 @@ class Commands:
     def handle(self, msg: Msg) -> None:
         link = parse_link(msg.text, self._cfg.workspace_host)
         if link:
-            if not self._pipeline.look(link[0], link[1], _strip_link(msg.text)):
+            thread_ts = parse_thread_ts(msg.text)
+            args = (link[0], link[1], _strip_link(msg.text)) + ((thread_ts,) if thread_ts else ())
+            if not self._pipeline.look(*args):
                 self._say("ამ ჩატში არ ვარ ან წერილი ვერ ვიპოვე")
             return
         rules = self._rules()

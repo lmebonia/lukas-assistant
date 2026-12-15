@@ -22,7 +22,7 @@ class SlackPort(Protocol):
     def permalink(self, channel: str, ts: str) -> str: ...
     def user_name(self, user: str) -> str: ...
     def conv_label(self, channel: str) -> str: ...
-    def get_message(self, channel: str, ts: str) -> Msg | None: ...
+    def get_message(self, channel: str, ts: str, thread_ts: str | None = None) -> Msg | None: ...
 
 
 def _thread_key(msg: Msg) -> str:
@@ -92,8 +92,8 @@ class Pipeline:
         return any(x.user == self._cfg.luka_id and float(x.ts) > float(last.ts)
                    and (whole or _thread_key(x) == key) for x in context)
 
-    def look(self, channel: str, ts: str, note: str) -> bool:
-        trigger = self._slack.get_message(channel, ts)
+    def look(self, channel: str, ts: str, note: str, thread_ts: str | None = None) -> bool:
+        trigger = self._slack.get_message(channel, ts, thread_ts)
         if trigger is None:
             return False
         context = self._context(trigger, [trigger])
