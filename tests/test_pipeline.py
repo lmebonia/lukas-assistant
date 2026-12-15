@@ -82,3 +82,11 @@ def test_look_skips_triage(tmp_path):
     p.look("C1", "7.0", note="შეხედე")
     assert brain.triage_calls == 0 and brain.draft_calls == 1
     assert len(slack.posts) == 1
+
+
+def test_group_dm_skips_triage_and_always_drafts(tmp_path):
+    p, store, brain, slack = make(tmp_path, FakeBrain(relevant=False))
+    p.handle_burst("G1", [m("1.0", channel="G1", channel_type="mpim"), m("2.0", channel="G1", channel_type="mpim")])
+    assert brain.triage_calls == 0 and brain.draft_calls == 1
+    assert len(slack.posts) == 1
+    assert store.pending_for("G1", "2.0") == [slack.posts[0]["ts"]]

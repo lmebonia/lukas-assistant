@@ -95,3 +95,9 @@ def test_fence_escapes_markup():
 def test_classify_command_returns_dict():
     fake = FakeRun([ok({"intent": "list_rules", "rule": "", "index": 0, "key": "", "value": ""})])
     assert ClaudeRunner(CFG, run=fake).classify_command("რა წესები გაქვს?", "")["intent"] == "list_rules"
+
+
+def test_triage_prompt_counts_updates_on_lukas_tickets():
+    from assistant.prompts import triage_system_prompt
+    text = triage_system_prompt("")
+    assert "new task, request or comment" in text and "Luka's tickets" in text

@@ -105,6 +105,11 @@ Relevant if any of:
   someone asks or waits for an answer** from Luka or the team; plain status updates
   ("PTS-1234 deployed") do not count (Luka decided).
 
+- a new task, request or comment on one of Luka's tickets (Luka decided 2026-12-15).
+
+**Group DMs with the bot (bot + Luka + one person) skip triage: every message there
+is for Luka and gets a draft** (Luka decided 2026-12-15).
+
 Not relevant: general chatter not addressed to anyone.
 
 Never triggers: messages by the bot itself; messages by Luka (they are context only).

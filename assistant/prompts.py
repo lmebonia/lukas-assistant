@@ -15,7 +15,9 @@ RELEVANCE_RULE = f"""A message concerns Luka (Slack id {LUKA}) if any of:
 - it replies in a thread the bot started;
 - it is a question in a group DM whose members are the bot, Luka and one other person;
 - it is a PTS matter (ticket key PTS-1234, a PTS service or module, a bug report) where someone asks or waits
-  for an answer from Luka or the team. Plain status updates ("PTS-1234 deployed") do not count.
+  for an answer from Luka or the team. Plain status updates ("PTS-1234 deployed") do not count;
+- it is a new task, request or comment on one of Luka's tickets (e.g. "I added a comment on PTS-1234"),
+  especially from the analyst (Nino) or the division head (Nick).
 General chatter not addressed to anyone does not concern Luka."""
 
 

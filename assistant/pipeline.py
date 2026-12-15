@@ -55,6 +55,10 @@ class Pipeline:
         try:
             context = self._context(burst[-1], burst)
             names = self._names(context + burst)
+            if burst[-1].channel_type == "mpim":
+                log.info("group dm channel=%s msgs=%d: no triage", channel, len(burst))
+                self._draft_and_notify(burst[-1], burst, context, names)
+                return
             result = self._brain.triage(burst, context, names, self._rules())
             log.info("triage channel=%s msgs=%d relevant=%s", channel, len(burst), result.relevant)
             if result.relevant:
