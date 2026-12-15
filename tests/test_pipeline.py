@@ -90,3 +90,14 @@ def test_group_dm_skips_triage_and_always_drafts(tmp_path):
     assert brain.triage_calls == 0 and brain.draft_calls == 1
     assert len(slack.posts) == 1
     assert store.pending_for("G1", "2.0") == [slack.posts[0]["ts"]]
+
+
+def test_thread_where_bot_replied_skips_triage(tmp_path):
+    parent = m("1.0", user="U_AKAKI")
+    bot_reply = m("2.0", user=CFG.bot_user_id, thread_ts="1.0")
+    reply = m("3.0", user="U_AKAKI", thread_ts="1.0")
+    slack = FakeSlack(history={"C1": [parent, bot_reply, reply]})
+    p, store, brain, slack = make(tmp_path, FakeBrain(relevant=False), slack=slack)
+    p.handle_burst("C1", [reply])
+    assert brain.triage_calls == 0 and brain.draft_calls == 1
+    assert len(slack.posts) == 1

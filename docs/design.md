@@ -109,6 +109,8 @@ Relevant if any of:
 
 **Group DMs with the bot (bot + Luka + one person) skip triage: every message there
 is for Luka and gets a draft** (Luka decided 2026-12-15).
+The same holds for a reply in **any thread where the bot has posted** (not only threads
+it started) — found live: Akaki answered the bot in his own thread and triage dropped it.
 
 Not relevant: general chatter not addressed to anyone.
 
