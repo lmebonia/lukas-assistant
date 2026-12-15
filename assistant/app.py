@@ -127,11 +127,7 @@ class Handlers:
         notif_ts = body["container"]["message_ts"]
         blocks = body.get("message", {}).get("blocks", [])
         if aid == "send":
-            text = draft_text_from(blocks)
-            self._c.chat_postMessage(channel=value["channel"], text=text,
-                                     **({"thread_ts": value["thread_ts"]} if value.get("thread_ts") else {}))
-            self._pipeline.close(notif_ts, "sent", blocks)
-            log.info("sent reply channel=%s", value["channel"])
+            self._send(notif_ts, value, draft_text_from(blocks), blocks)
         elif aid == "skip":
             self._pipeline.close(notif_ts, "skipped", blocks)
         elif aid == "edit":
@@ -152,12 +148,23 @@ class Handlers:
             return
         meta = json.loads(body["view"]["private_metadata"])
         text = body["view"]["state"]["values"]["draft"]["text"]["value"]
-        reply_to = meta["reply_to"]
-        self._c.chat_postMessage(channel=reply_to["channel"], text=text,
-                                 **({"thread_ts": reply_to["thread_ts"]} if reply_to.get("thread_ts") else {}))
         blocks = [{"type": "section", "block_id": "draft_0", "text": {"type": "mrkdwn", "text": text}}]
-        self._pipeline.close(meta["notif_ts"], "sent", blocks)
-        log.info("sent edited reply channel=%s", reply_to["channel"])
+        self._send(meta["notif_ts"], meta["reply_to"], text, blocks)
+
+    def _send(self, notif_ts: str, reply_to: dict, text: str, blocks: list) -> None:
+        if not self._pipeline.claim(notif_ts):
+            log.info("notification %s already handled; not sending again", notif_ts)
+            return
+        try:
+            self._c.chat_postMessage(channel=reply_to["channel"], text=text,
+                                     **({"thread_ts": reply_to["thread_ts"]} if reply_to.get("thread_ts") else {}))
+        except Exception as e:
+            self._pipeline.reopen(notif_ts)
+            log.warning("send failed channel=%s: %s", reply_to["channel"], type(e).__name__)
+            self._c.chat_postMessage(channel=self._cfg.bot_dm, text=f"⚠️ ვერ გაიგზავნა ({type(e).__name__}) — სცადე ისევ")
+            return
+        self._pipeline.close(notif_ts, "sent", blocks)
+        log.info("sent reply channel=%s", reply_to["channel"])
 
 
 def _setup_logging() -> None:

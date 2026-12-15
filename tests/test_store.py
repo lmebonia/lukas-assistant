@@ -45,3 +45,13 @@ def test_schema_has_no_text_columns(tmp_path):
     cols = [c[1] for t in tables for c in con.execute(f"PRAGMA table_info({t})")]
     assert cols
     assert not [c for c in cols if any(w in c.lower() for w in ("text", "body", "draft"))]
+
+
+def test_claim_pending_only_once(tmp_path):
+    s = Store(tmp_path / "s.sqlite")
+    s.add_pending("n1", "C1", "t1")
+    assert s.claim_pending("n1") is True
+    assert s.claim_pending("n1") is False
+    s.reopen_pending("n1")
+    assert s.claim_pending("n1") is True
+    assert s.claim_pending("unknown") is False

@@ -68,3 +68,13 @@ class Store:
     def close_pending(self, notif_ts: str) -> None:
         with self._lock, self._con:
             self._con.execute("UPDATE pending SET closed=1 WHERE notif_ts=?", (notif_ts,))
+
+    def claim_pending(self, notif_ts: str) -> bool:
+        """Atomically takes an open notification; False if it is closed, already taken or unknown."""
+        with self._lock, self._con:
+            cur = self._con.execute("UPDATE pending SET closed=1 WHERE notif_ts=? AND closed=0", (notif_ts,))
+            return cur.rowcount == 1
+
+    def reopen_pending(self, notif_ts: str) -> None:
+        with self._lock, self._con:
+            self._con.execute("UPDATE pending SET closed=0 WHERE notif_ts=?", (notif_ts,))

@@ -131,6 +131,12 @@ class Pipeline:
         for notif_ts in self._store.pending_for(msg.channel, key):
             self.close(notif_ts, "answered")
 
+    def claim(self, notif_ts: str) -> bool:
+        return self._store.claim_pending(notif_ts)
+
+    def reopen(self, notif_ts: str) -> None:
+        self._store.reopen_pending(notif_ts)
+
     def close(self, notif_ts: str, outcome: str, blocks: list | None = None) -> None:
         if blocks is not None:
             self._slack.update(self._cfg.bot_dm, notif_ts, outcome_blocks(blocks, outcome))
