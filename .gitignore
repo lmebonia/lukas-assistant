@@ -1,0 +1,6 @@
+.venv/
+*.sqlite
+logs/
+.superpowers/
+__pycache__/
+*.egg-info/
