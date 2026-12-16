@@ -1,5 +1,5 @@
 daily_draft_cap = 15
-quiet_seconds = 90
+quiet_seconds = 45
 triage_model = "haiku"
 draft_model = "opus"
 draft_timeout_seconds = 300

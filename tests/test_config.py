@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def test_load_defaults():
     cfg = load_config(ROOT / "config.toml")
     assert cfg.daily_draft_cap == 15
-    assert cfg.quiet_seconds == 90
+    assert cfg.quiet_seconds == 45
     assert cfg.triage_model == "haiku"
     assert cfg.draft_model == "opus"
     assert cfg.draft_timeout_seconds == 300
@@ -23,5 +23,5 @@ def test_save_setting_roundtrip(tmp_path):
     save_setting(p, "daily_draft_cap", 20)
     cfg = load_config(p)
     assert cfg.daily_draft_cap == 20
-    assert cfg.quiet_seconds == 90
+    assert cfg.quiet_seconds == 45
     assert cfg.draft_model == "opus"
